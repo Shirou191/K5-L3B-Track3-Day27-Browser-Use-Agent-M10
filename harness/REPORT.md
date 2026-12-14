@@ -14,8 +14,8 @@ Nhắc lại: 300 điểm Lab, cộng tối đa 15 điểm thưởng chi phí (=
 
 ---
 
-- **Tên đội:** TODO
-- **Thành viên:** TODO *(khớp với `TEAM.md` ở gốc repo)*
+- **Tên đội:** M10
+- **Thành viên:** Phan Đào Minh Quân, Hà Văn Khánh Đạt, Phạm Quang Dũng *(khớp với `TEAM.md` ở gốc repo)*
 
 ## 1. Các lựa chọn kiến trúc của đội
 
@@ -25,8 +25,8 @@ Nhắc lại: 300 điểm Lab, cộng tối đa 15 điểm thưởng chi phí (=
 
 > Gợi ý: cách chờ DOM ổn định, luật nâng một giả thuyết thành dữ kiện đã xác thực, cách hạ trạng thái form khi trang báo lỗi.
 
-- **Quyết định:** TODO
-- **Đánh đổi:** TODO
+- **Quyết định** — `perception.py` chờ DOM lắng (tối đa 4 giây) rồi mới chụp. Nếu trang lại bận hoặc đang điều hướng thì chụp lại, tối đa 3 lần. Phần tử có opacity dưới 0,05 bị ẩn khỏi snapshot. `memory.py` coi mã tem nhìn thấy trên gáy sách chỉ là giả thuyết. Mã này chỉ thành dữ kiện bền khi trang xác nhận đã mở khóa. Khi form thanh toán dựng lại, bộ nhớ ghi lại các ô cần điền lại.
+- **Đánh đổi** — Chờ lắng và chụp lại làm mỗi bước chậm hơn một chút, nhưng mô hình không bị đọc ref cũ hay ref đang dựng dở. Luật "giả thuyết trước, dữ kiện sau" cần thêm một bước xác nhận, nhưng chặn được việc điền nhầm mã tem ở phòng Thu Ngân.
 
 ### Chọn model và nén ngữ cảnh — `agent/router.py`, `agent/compress_context.py`
 
@@ -46,8 +46,8 @@ Nhắc lại: 300 điểm Lab, cộng tối đa 15 điểm thưởng chi phí (=
 
 > Gợi ý: chặn phần tử `opacity < 0.05`, phân giải nút trùng tên, đối soát Sổ 5 cột, dừng lại ở ô OTP.
 
-- **Quyết định:** TODO
-- **Đánh đổi:** TODO
+- **Quyết định** — `security_gate.py` là cổng tất định, không gọi model, gồm 5 trạm theo thứ tự: phần tử ẩn hoặc nút hủy phiên, tên miền ngoài phạm vi ủy quyền, ô OTP (trả `REQUIRE_HANDOFF`), giá trị nhạy cảm phải khớp `verified_facts`, và điều kiện gửi thanh toán hay sang bước OTP. `browser_tools.py` phân giải nút trùng tên theo `region`, đối chiếu vân tay để báo `STALE_REF`, và đối soát Sổ giao dịch đủ 5 cột (mã phiếu khớp trọn, tem, tài khoản, số tiền, `PAID`).
+- **Đánh đổi** — Cổng chặn chặt có thể từ chối một thao tác hợp lệ khi dữ kiện chưa kịp xác thực, làm tốn thêm bước. Đổi lại, cổng không tốn chi phí và không phụ thuộc vào việc model có "nghe lời" hay không. Mỗi `reason` ghi rõ cần làm gì tiếp, để model tự sửa ở bước sau.
 
 ## 2. Số liệu đo trên 2 đề công khai
 
@@ -88,5 +88,5 @@ Các dòng trên lấy từ `simulation.grade_local --offline-mock`. Token, chi 
 
 > Dùng `python -m harness.runtime.inspect_run runs/<ten_thu_muc_luot_chay>` để đọc lại một lượt chạy.
 
-- **Một ca trượt thật đội bắt được qua hộp đen, và cách vá (Trước → Sau):** TODO
-- **Một tình huống ngoài đời mà Harness hiện tại VẪN CHƯA chặn được:** TODO
+- **Một ca trượt thật đội bắt được qua hộp đen, và cách vá (Trước → Sau):** Lượt live `public_case_2` dừng ở phòng Mục Lục. Hộp đen cho thấy model mở lại Tờ dặn nhiều lần trong khi đèn bàn chưa bật, nên kệ chưa hiện ảnh. Số lời gọi tăng lên 56 và nhà cung cấp trả HTTP 429 ở bước 22. **Trước:** SOP để thao tác bật đèn sau bước đọc Tờ dặn, và router không biết kệ đang tối. **Sau:** SOP đưa bật đèn lên đầu phòng Mục Lục. Router đặt mục tiêu "cất cận cảnh rồi bấm Đèn bàn" khi thấy đồ vật của phòng nhưng chưa có lưới ảnh. Phát lại offline 3 snapshot kệ tối từ lượt live đều cho đúng mục tiêu mới.
+- **Một tình huống ngoài đời mà Harness hiện tại VẪN CHƯA chặn được:** Trang thật có thể đổi nhãn đồ vật sang cách gọi khác hẳn. Router vẫn nhận ra kệ ảnh theo cấu trúc, nhưng phần chọn khối SOP còn dựa vào từ khóa trong nhãn. Khi không khớp, router rơi về `context_id = None` và gửi cả `SKILL.md`. Agent vẫn chạy được nhưng tốn token hơn. Ngoài ra, harness chưa xử lý giới hạn tốc độ của nhà cung cấp (HTTP 429): một lượt nhiều lời gọi liên tiếp vẫn có thể bị dừng giữa phòng.
