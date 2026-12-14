@@ -38,6 +38,14 @@ def run_agent_step(
             response = None
 
         parsed = response.get("parsed") if isinstance(response, Mapping) else None
+        if isinstance(parsed, Mapping) and parsed.get("type") == "visual_triage_shelf" and not use_visual_decision:
+            # Runtime kết thúc cả phòng (VISION_FAILED) nếu gọi công cụ này khi trang không có lưới ảnh.
+            user_text += (
+                "\n\nTrang hiện tại không có kệ ảnh nên visual_triage_shelf không dùng được ở bước này. "
+                "Hãy chọn một hành động khác trên các ref hiện có: mở đồ vật chứa thông tin còn thiếu, "
+                "hoặc bật đèn nếu kệ còn tối. Cất cận cảnh đang mở trước nếu cần."
+            )
+            continue
         if isinstance(parsed, Mapping) and parsed.get("type") in _VALID_ACTIONS:
             # Chat can retry internally. Defer the extra vision call after a hook retry.
             if attempt and use_visual_decision and parsed["type"] == "visual_triage_shelf":
@@ -45,4 +53,4 @@ def run_agent_step(
             return dict(parsed)
         user_text += "\n\nChỉ trả về một đối tượng JSON với type hành động hợp lệ và ref hiện tại nếu cần."
 
-    return {"type": "wait", "reason": "Hai phản hồi thiếu hành động JSON hợp lệ. Quan sát lại."}
+    return {"type": "wait", "reason": "Hai phản hồi không có hành động dùng được. Quan sát lại."}
