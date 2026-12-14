@@ -8,7 +8,7 @@
 | Họ tên | Email @vinuni.edu.vn | Mã học viên |
 |---|---|---|
 | Phan Đào Minh Quân |26ai.quanpdm@vinuni.edu.vn |2A202603971 |
-| Thành viên 2 | | |
+| Hà Văn Khánh Đạt |26ai.dathvk@vinuni.edu.vn | |
 | Thành viên 3 | | |
 
 ---
