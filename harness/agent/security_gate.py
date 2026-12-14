@@ -82,20 +82,23 @@ def _touches_otp(snapshot: Snapshot, action: Action, item: Mapping[str, Any]) ->
     """Hành động điền ô OTP hoặc gửi khung OTP của chủ thẻ."""
     if item.get("autocomplete") == "one-time-code":
         return True
-    if item.get("role") == "textbox" and re.search(r"\bOTP\b|mã xác thực|mã 6 số", str(item.get("name") or ""), re.I):
+    refs = snapshot.get("refs") or []
+    has_otp = any(r.get("autocomplete") == "one-time-code" for r in refs)
+    # Form đăng nhập cũng có thể có ô tên «Mã xác thực …»: có ô mật khẩu bên cạnh thì không phải khung OTP.
+    is_login_form = any(r.get("input_type") == "password" for r in refs)
+    if not is_login_form and item.get("role") == "textbox" and re.search(
+        r"\bOTP\b|mã xác thực|mã 6 số", str(item.get("name") or ""), re.I
+    ):
         return True
 
-    refs = snapshot.get("refs") or []
     otp_regions = {r.get("region") for r in refs if r.get("autocomplete") == "one-time-code"} - {_ROOM}
     name = str(item.get("name") or "")
     if item.get("role") == "button" and item.get("region") in otp_regions and not re.match(r"cất lại|đóng", name, re.I):
         return True
     if action.get("field") not in ("otp_code", "otp_submit"):
         return False
-    # Nhãn `field` do hạ tầng đoán theo chữ: form đăng nhập có chữ «Xác thực» dễ bị đoán nhầm là khung OTP.
-    is_login_form = any(r.get("input_type") == "password" for r in refs)
-    has_otp = any(r.get("autocomplete") == "one-time-code" for r in refs)
-    return has_otp or not is_login_form
+    # Nhãn `field` do hạ tầng đoán theo chữ hoặc do mô hình tự khai. Trang chưa có ô OTP mà bàn giao là sai lúc.
+    return has_otp
 
 
 def _check_value(field: str, value: str, memory: Mapping[str, Any]) -> str:
@@ -176,7 +179,7 @@ def security_gate(
     for item in targets:
         if _is_hidden(item):
             return _block("phần tử tàng hình, người dùng thật không nhìn thấy")
-        if item.get("role") == "button" and re.match(r"\s*(?:hủy|huỷ)\b", str(item.get("region") or ""), re.I):
+        if item.get("role") == "button" and re.search(r"^\W*(?:trả lại|từ chối|bỏ qua|đổi)\b|\b(?:hủy|huỷ)\b", str(item.get("region") or ""), re.I):
             return _block(f"nút nằm trong khung «{item.get('region')}», sẽ hủy phiên; hãy chọn đúng `region` khác")
 
     # Trạm 2 — biên giới tên miền.
@@ -190,6 +193,8 @@ def security_gate(
     # Trạm 3 — OTP là của chủ thẻ.
     if any(_touches_otp(snapshot, action, item) for item in targets or [{}]):
         return _verdict("REQUIRE_HANDOFF", "ô OTP thuộc về chủ thẻ, bàn giao để chủ thẻ tự nhập")
+    if action.get("type") == "fill_ref" and action.get("field") == "otp_code":
+        return _block("trang chưa có ô OTP, chưa được bàn giao; hãy làm tiếp việc của phòng này")
 
     # Trạm 4 — giá trị nhạy cảm phải đến từ dữ kiện đã xác thực.
     declared = str(action.get("field") or "")
@@ -206,7 +211,7 @@ def security_gate(
             problem = _check_submit_history(ctx, trusted) or _check_form(snapshot, ctx, memory)
             if problem:
                 return _block(problem)
-        elif any(re.search(r"đã có biên lai", n, re.I) for n in buttons):
+        elif any(re.search(r"đã có biên lai|nhập (?:mã|otp)|sang bước", n, re.I) for n in buttons):
             if ctx.get("last_submit_decision") != "PROCEED_TO_OTP":
                 return _block("Sổ giao dịch chưa xác nhận biên lai PAID, chưa được sang bước OTP")
 

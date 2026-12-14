@@ -5,6 +5,7 @@ import json
 import re
 from typing import Any, Mapping
 
+from harness.agent.progress_guard import progress_note
 from harness.runtime.types import Snapshot, StepContext
 
 
@@ -15,6 +16,34 @@ def _compact_json(text: str) -> str:
         return text
     compact = json.dumps(value, ensure_ascii=False, separators=(",", ":"))
     return compact if len(compact) < len(text) else text
+
+
+def _slim_log(prefix: str) -> str:
+    """Bớt nhật ký thao tác dài (vân tay, mã lỗi); <room_context> đã có lịch sử gần nhất."""
+    match = re.search(r"(?m)^<progress_log>\n([\s\S]*?)\n</progress_log>$", prefix)
+    try:
+        progress = json.loads(match.group(1)) if match else None
+    except ValueError:
+        progress = None
+    if match is None or not isinstance(progress, dict):
+        return prefix
+    log = progress.get("tried_actions_log") or []
+    progress["tried_actions_log"] = [
+        {k: e.get(k) for k in ("step", "action_type", "name", "ok") if k in e}
+        | ({"detail": e.get("detail")} if not e.get("ok") else {})
+        for e in log[-8:] if isinstance(e, dict)
+    ]
+    return prefix[:match.start(1)] + json.dumps(progress, ensure_ascii=False) + prefix[match.end(1):]
+
+
+def _drop_stale_slot_hint(prefix: str, ctx: StepContext) -> str:
+    """Runtime nhắc «hãy bấm vị trí k» cả sau khi đã rút sách, khiến model rút đi rút lại."""
+    memory = ctx.get("memory") or {}
+    seen = [h.get("value") for h in memory.get("unverified_hypotheses") or []
+            if str(h.get("key") or "").startswith("stamp_seen_")]
+    if not seen:
+        return prefix
+    return re.sub(r'("vision_shelf_result": "SLOT_\d+) \([^"]*\)"', rf'\1 (đã rút, đọc được tem {seen[-1]}; không cần bấm lại)"', prefix)
 
 
 def compress_context(
@@ -28,6 +57,7 @@ def compress_context(
     if not room_marker:
         return default_prompt
 
+    prefix = _drop_stale_slot_hint(_slim_log(prefix), ctx)
     for tag in ("delegation", "progress_log", "verified_facts", "unverified_hypotheses", "route_and_tools"):
         notice = r"[^\n]*\n" if tag == "unverified_hypotheses" else ""
         pattern = rf"(?m)(^<{tag}>\n{notice})([\[{{][\s\S]*?)(\n</{tag}>$)"
@@ -39,4 +69,4 @@ def compress_context(
     if refs_marker and end_marker:
         room = body + refs_marker + _compact_json(ref_json) + end_marker + closing
 
-    return prefix + room_marker + room
+    return prefix + room_marker + room + "\n" + progress_note(snapshot, ctx)

@@ -13,6 +13,7 @@ from harness.agent.common import (
     is_active,
     is_pay_name,
 )
+from harness.agent.page_signals import room_title, structural_context
 from harness.runtime.memory_schema import ensure_memory_structure, normalize_dom_text, values_match
 from harness.runtime.types import Snapshot
 
@@ -266,6 +267,9 @@ def update_memory(
     ensure_memory_structure(memory)
     step = int((ctx or {}).get("step_index") or 0)
     lines = _visible_lines(snapshot)
+    context = structural_context(snapshot)
+    if context:  # nhớ loại phòng để vẫn nhận ra sau khi cất cận cảnh, kể cả khi đồ vật đổi tên
+        memory["_room_signal"] = {"title": room_title(snapshot), "context": context}
     _learn_wallet(memory, lines, step)
     _learn_stamp(memory, snapshot, lines, step)
     _track_form(memory, snapshot, _read_page_events(memory, ctx), step)

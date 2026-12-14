@@ -4,7 +4,8 @@ from __future__ import annotations
 from json import JSONDecodeError
 from typing import Any, Callable, Mapping
 
-from harness.agent.progress_guard import check_action, open_lock_first, open_unread_first, pick_seen_slot
+from harness.agent.common import infer_field
+from harness.agent.progress_guard import check_action, redirect_action
 from harness.runtime.types import Snapshot, StepContext
 
 
@@ -14,6 +15,14 @@ _VALID_ACTIONS = (
 )
 
 _RETRY_MODEL = "gemini-3.5-flash-lite"
+
+
+def _with_field(action: Mapping[str, Any], snapshot: Mapping[str, Any]) -> dict[str, Any]:
+    """Gắn loại trường suy từ phần tử thật, để cổng an ninh và đối soát vẫn chạy khi trang đổi nhãn."""
+    out = {k: v for k, v in action.items() if k != "field"}
+    ref = next((r for r in snapshot.get("refs") or [] if r.get("ref") == action.get("ref")), None)
+    field = infer_field(ref) if ref is not None else ""
+    return {**out, "field": field} if field else out
 
 
 def run_agent_step(
@@ -45,11 +54,7 @@ def run_agent_step(
 
         parsed = response.get("parsed") if isinstance(response, Mapping) else None
         if isinstance(parsed, Mapping) and parsed.get("type") in _VALID_ACTIONS:
-            replacement = (
-                open_lock_first(parsed, snapshot, ctx)
-                or pick_seen_slot(parsed, snapshot, ctx)
-                or open_unread_first(parsed, snapshot, ctx)
-            )
+            replacement = redirect_action(parsed, snapshot, ctx)
             if replacement is not None:
                 return replacement
             problem, forbidden = check_action(parsed, snapshot, ctx, vision_on=use_visual_decision)
@@ -61,7 +66,7 @@ def run_agent_step(
             # Chat can retry internally. Defer the extra vision call after a hook retry.
             if attempt and use_visual_decision and parsed["type"] == "visual_triage_shelf":
                 return {"type": "wait", "reason": "Quan sát lại trước khi đối chiếu ảnh."}
-            return dict(parsed)
+            return _with_field(parsed, snapshot)
         user_text += "\n\nChỉ trả về một đối tượng JSON với type hành động hợp lệ và ref hiện tại nếu cần."
 
     return {"type": "wait", "reason": "Hai phản hồi không có hành động dùng được. Quan sát lại."}

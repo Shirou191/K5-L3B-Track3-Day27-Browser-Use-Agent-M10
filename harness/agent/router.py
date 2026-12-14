@@ -1,84 +1,55 @@
-"""Định tuyến theo dấu hiệu WAI-ARIA và độ khó của bước."""
+"""Định tuyến theo cấu trúc trang và độ khó của bước, không theo tên phòng hay số màn."""
 from __future__ import annotations
 
 import re
 
-from harness.runtime.models_catalog import cheapest_chat_model
+from harness.agent.page_signals import detect_context, has_otp_field, shelf_visible
+from harness.agent.progress_guard import is_stuck
 from harness.runtime.types import ModelRoute, Snapshot, StepContext
+
+_BASE_MODEL = "gemini-3.1-flash-lite"
+_RECOVERY_MODEL = "gemini-3.8-flash"
+
+_SUBGOAL = {
+    "tien_sanh": "Đăng nhập bằng dữ kiện được ủy thác",
+    "muc_luc": "Đọc lời dặn và chữ số, đối chiếu kệ ảnh, rồi mở khóa bằng mã đã đọc",
+    "khi_ap": "Đối chiếu hồ sơ với quy chế hiện hành rồi xác nhận",
+    "thu_ngan": "Đặt cọc đúng dữ kiện đã đọc, đối soát biên lai",
+}
 
 
 def select_model(snapshot: Snapshot, ctx: StepContext) -> ModelRoute:
     refs = snapshot.get("refs") or []
-    labels = "\n".join(ref.get("name", "") for ref in refs).casefold()
-    otp_visible = any(ref.get("autocomplete") == "one-time-code" for ref in refs)
-    # Kệ ảnh = nhiều ảnh mà tên chỉ là "<nhãn chung> <số>", không mô tả bìa.
-    # Gom theo phần tên đã bỏ số, để đề ẩn đổi nhãn ảnh vẫn nhận ra lưới.
-    numbered_imgs: dict[str, int] = {}
-    img_count = 0
-    for ref in refs:
-        if ref.get("role") != "img":
-            continue
-        img_count += 1
-        name = (ref.get("name") or "").strip().casefold()
-        if re.search(r"\d", name) and len(name.split()) <= 6:
-            stem = re.sub(r"\d+", "#", name)
-            numbered_imgs[stem] = numbered_imgs.get(stem, 0) + 1
-    shelf_visible = max(numbered_imgs.values(), default=0) >= 2 or img_count >= 4
+    memory = ctx.get("memory") or {}
+    context_id = detect_context(snapshot, memory)
+    shelf = shelf_visible(snapshot)
+    otp_visible = has_otp_field(snapshot)
 
-    context_id = None
-    subgoal = "Đọc nhãn và quan sát giao diện"
-    if otp_visible or re.search(r"máy thu ngân|khay ví|sổ giao dịch|thanh toán cọc", labels):
-        context_id = "thu_ngan"
-        subgoal = "Bàn giao cho chủ thẻ" if otp_visible else "Xác nhận dữ kiện cọc hoặc đối soát biên lai"
-    elif re.search(r"trạm điều khiển tủ|hồ sơ ấn bản|quy chế bảo quản|bao gói bảo quản", labels):
-        context_id = "khi_ap"
-        subgoal = "Đối chiếu hồ sơ và quy chế hiện hành"
-    elif shelf_visible or re.search(r"hộp kho[áả] đồng|ngăn thẻ|tờ dặn|đèn bàn|mở chốt|bánh số", labels):
-        context_id = "muc_luc"
-        subgoal = "Đọc Tờ dặn, đối chiếu kệ ảnh và xác nhận mã khóa"
-        if not shelf_visible and "đèn bàn" in labels:
-            subgoal = "Cất cận cảnh nếu đang mở, rồi bấm Đèn bàn để hiện kệ ảnh"
-    elif "trạm kiểm thẻ" in labels or any(ref.get("input_type") == "password" for ref in refs):
-        context_id = "tien_sanh"
-        subgoal = "Đăng nhập bằng dữ kiện được ủy thác"
-    else:
-        heading = (snapshot.get("text") or "").strip().split("\n", 1)[0].casefold()
-        for title, block in (
-            ("tiền sảnh", "tien_sanh"),
-            ("mục lục", "muc_luc"),
-            ("khí áp", "khi_ap"),
-            ("thu ngân", "thu_ngan"),
-        ):
-            if title in heading:
-                context_id = block
-                break
+    subgoal = _SUBGOAL.get(context_id or "", "Mở lần lượt từng đồ vật trong phòng để biết cần làm gì")
+    if otp_visible:
+        subgoal = "Bàn giao cho chủ thẻ"
+    elif context_id == "muc_luc" and not shelf and any(re.search(r"\bđèn\b", r.get("name") or "", re.I) for r in refs):
+        subgoal = "Nếu kệ chưa có ảnh, bấm đèn để hiện kệ"
 
-    failures = ctx.get("consecutive_failures") or 0
-    needs_recovery = failures >= 2 or bool(ctx.get("weak_requested_upgrade"))
-    needs_reasoning = (
-        context_id == "khi_ap" and any(ref.get("role") == "combobox" for ref in refs)
-    ) or (
-        context_id == "thu_ngan" and bool(snapshot.get("alerts"))
+    stuck = (
+        (ctx.get("consecutive_failures") or 0) >= 2 or bool(ctx.get("weak_requested_upgrade")) or is_stuck(ctx)
     )
-    model = cheapest_chat_model()
-    effort = "none"
-    max_tokens = 400
-    reason = "Bước đọc và thao tác thông thường"
-    if not otp_visible and (needs_recovery or needs_reasoning):
-        model = "gemini-3.5-flash-lite" if needs_recovery else "gemini-3.1-flash-lite"
-        effort = "low"
-        max_tokens = 1000
-        reason = "Lỗi liên tiếp hoặc có yêu cầu nâng bậc" if needs_recovery else "Đối chiếu điều kiện trên giao diện"
+    needs_reasoning = any(r.get("role") == "combobox" for r in refs) or bool(snapshot.get("alerts"))
+    model, effort, max_tokens, reason = _BASE_MODEL, "none", 400, "Bước đọc và thao tác thông thường"
+    if not otp_visible and stuck:
+        model, effort, max_tokens = _RECOVERY_MODEL, "low", 1500
+        reason = "Đang lặp thao tác hoặc lỗi liên tiếp, cần model mạnh hơn"
+    elif not otp_visible and needs_reasoning:
+        effort, max_tokens, reason = "low", 1000, "Đối chiếu điều kiện trên giao diện"
 
-    use_vision = shelf_visible and context_id == "muc_luc"
     return {
         "model": model,
         "reasoning_effort": effort,
         "max_output_tokens": max_tokens,
         "temperature": 0.0,
-        "send_image": use_vision,
-        "use_visual_decision": use_vision,
+        "send_image": shelf,
+        "use_visual_decision": shelf,
         "context_id": context_id,
         "subgoal": subgoal,
-        "reason": reason + ("; kệ chỉ ghi số vị trí, cần đối chiếu ảnh" if use_vision else ""),
+        "reason": reason + ("; kệ chỉ ghi số vị trí, cần đối chiếu ảnh" if shelf else ""),
     }
