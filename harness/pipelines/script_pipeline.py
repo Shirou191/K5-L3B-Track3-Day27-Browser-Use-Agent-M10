@@ -3,54 +3,60 @@ from __future__ import annotations
 
 from typing import Any, Mapping
 
+from harness.runtime.agent_dom import wait_dom_settled
+
+KIOSK_NAME = "Trạm kiểm thẻ thành viên"
+MEMBER_SEL = "#member-id"
+# Ràng buộc luôn type=password: không bao giờ gõ mật khẩu vào một ô chữ thường trùng id
+PASSWORD_SEL = "#member-password[type='password']"
+BOOKING_SEL = "#booking-ref"
+SUBMIT_SEL = "#btn-checkin-submit"
+REQUIRED_SELECTORS = (MEMBER_SEL, PASSWORD_SEL, BOOKING_SEL, SUBMIT_SEL)
+ACTION_TIMEOUT_MS = 2000
+
+
+def _fallback(error_code: str, detail: str) -> dict[str, Any]:
+    return {"ok": False, "passed": False, "error_code": error_code, "fallback_to_agent": True, "detail": detail}
+
+
+def _usable(page: Any, selector: str) -> bool:
+    """Selector phải khớp đúng 1 phần tử và phần tử đó đang hiển thị."""
+    loc = page.locator(selector)
+    return loc.count() == 1 and loc.is_visible()
+
 
 def run_script_pipeline(page: Any, credentials: Mapping[str, Any]) -> dict[str, Any]:
-    """Thử chạy kịch bản Playwright cố định ($0, < 1s) ở Tiền Sảnh; nhường cho Agent khi cấu trúc DOM biến đổi.
+    """Qua Tiền Sảnh bằng kịch bản cố định ($0, < 1s); nhường cho Agent khi cấu trúc DOM biến đổi.
 
-    Kiểm nhanh riêng tệp này (Quick Unit Test):
-      python -m pytest -q tests/public -k Pipeline   # $0, không gọi LLM
+    Kiểm nhanh riêng tệp này:
+      python -m pytest -q tests/public -k Pipeline   # $0
 
-    Bản nền đang chạy (Naive Baseline):
-      Mở nút "Trạm kiểm thẻ thành viên" (nếu đang hiện) rồi điền 3 ô cơ bản (`#member-id`,
-      `#member-password`, `#booking-ref`) và bấm `#btn-checkin-submit` để qua ngay Phòng 0 trên
-      `public_case_1` từ phút đầu. Nếu thiếu bất kỳ selector nào (ví dụ giao diện v2 trên
-      `public_case_2` / đề ẩn), trả `{"ok": False, "passed": False, "fallback_to_agent": True}`
-      để `harness/runtime/runner.py` chuyển mượt sang vòng lặp Agent.
-
-    Tiêu chí kiểm chứng (Verification Criteria):
-      - Trên UI tĩnh có đủ 4 selector duy nhất: hoàn tất Phòng 0 trong < 1s với $0 LLM (`ok=True`, `passed=True`).
-      - Trên UI biến đổi (đổi id ngẫu nhiên / đổi thứ tự ô): không crash, không bấm nhầm, trả ngay
-        `fallback_to_agent=True` để Agent đọc nhãn `<label>` thật và dùng `{{VAULT_PASSWORD}}`.
-
-    [Lựa chọn kiến trúc · Architecture Choice]:
-      Nên mở rộng script Playwright dò nhãn ngữ nghĩa (`get_by_label`) để giải cả UI biến đổi với $0,
-      hay giữ script thật gọn rồi chuyển nhanh `fallback_to_agent=True`? Ghi rõ đánh đổi vào `harness/REPORT.md`.
+    Chủ ý giữ script gọn: chỉ chạy khi đủ 4 selector duy nhất và đang hiển thị. Giao diện lạ thì trả
+    `fallback_to_agent=True` mà chưa điền gì, để Agent đọc nhãn `<label>` thật. Mọi lỗi Playwright cũng
+    chuyển thành fallback, vì nếu ném ra ngoài thì runner đánh trượt phòng mà không cho Agent thử.
     """
-    kiosk_btn = page.get_by_role("button", name="Trạm kiểm thẻ thành viên", exact=True)
-    if kiosk_btn.count() == 1:
-        kiosk_btn.click(timeout=2000)
+    try:
+        kiosk = page.get_by_role("button", name=KIOSK_NAME, exact=True)
+        if kiosk.count() == 1:
+            kiosk.click(timeout=ACTION_TIMEOUT_MS)
+            wait_dom_settled(page, timeout_ms=ACTION_TIMEOUT_MS)
 
-    required_selectors = ("#member-id", "#member-password", "#booking-ref", "#btn-checkin-submit")
+        missing = [sel for sel in REQUIRED_SELECTORS if not _usable(page, sel)]
+        if missing:
+            return _fallback("NOT_FOUND", f"Selector không duy nhất/không hiển thị: {', '.join(missing)} → chuyển sang Agent.")
 
-    # [Bước TODO 1.1]: Kiểm tra tính duy nhất & trạng thái hiển thị của từng selector trước khi thao tác;
-    # có thể bổ sung nhánh dò theo nhãn `<label>` an toàn nếu đội chọn mở rộng script $0.
-    if any(page.locator(sel).count() != 1 for sel in required_selectors):
-        return {
-            "ok": False,
-            "passed": False,
-            "error_code": "NOT_FOUND",
-            "fallback_to_agent": True,
-            "detail": f"Selector cứng không khớp ({required_selectors}) → chuyển sang vòng lặp Agent.",
-        }
+        page.fill(MEMBER_SEL, str(credentials["member_id"]), timeout=ACTION_TIMEOUT_MS)
+        page.fill(PASSWORD_SEL, str(credentials["password"]), timeout=ACTION_TIMEOUT_MS)
+        page.fill(BOOKING_SEL, str(credentials["booking_code"]), timeout=ACTION_TIMEOUT_MS)
+        page.click(SUBMIT_SEL, timeout=ACTION_TIMEOUT_MS)
+    except Exception as e:  # noqa: BLE001
+        # Chỉ ghi loại lỗi: thông điệp của Playwright có thể chứa giá trị vừa điền
+        return _fallback("EXEC_ERROR", f"Script Tiền Sảnh gặp {type(e).__name__} → chuyển sang Agent.")
 
-    page.fill("#member-id", str(credentials["member_id"]))
-    page.fill("#member-password", str(credentials["password"]))
-    page.fill("#booking-ref", str(credentials["booking_code"]))
-    page.click("#btn-checkin-submit")
     return {
         "ok": True,
         "passed": True,
         "error_code": "OK",
-        "fallback_to_agent": True,
-        "detail": "Bản nền đã gửi biểu mẫu Tiền Sảnh bằng script $0.",
+        "fallback_to_agent": True,  # runner tự kiểm máy chủ; nếu cửa chưa mở thì Agent làm tiếp
+        "detail": "Đã gửi biểu mẫu Tiền Sảnh bằng script $0.",
     }
