@@ -25,8 +25,15 @@ Nhắc lại: 300 điểm Lab, cộng tối đa 15 điểm thưởng chi phí (=
 
 > Gợi ý: cách chờ DOM ổn định, luật nâng một giả thuyết thành dữ kiện đã xác thực, cách hạ trạng thái form khi trang báo lỗi.
 
-- **Quyết định** — `perception.py` chờ DOM lắng (tối đa 4 giây) rồi mới chụp. Nếu trang lại bận hoặc đang điều hướng thì chụp lại, tối đa 3 lần. Phần tử có opacity dưới 0,05 bị ẩn khỏi snapshot. `memory.py` coi mã tem nhìn thấy trên gáy sách chỉ là giả thuyết. Mã này chỉ thành dữ kiện bền khi trang xác nhận đã mở khóa. Khi form thanh toán dựng lại, bộ nhớ ghi lại các ô cần điền lại.
-- **Đánh đổi** — Chờ lắng và chụp lại làm mỗi bước chậm hơn một chút, nhưng mô hình không bị đọc ref cũ hay ref đang dựng dở. Luật "giả thuyết trước, dữ kiện sau" cần thêm một bước xác nhận, nhưng chặn được việc điền nhầm mã tem ở phòng Thu Ngân.
+**Quan sát (Đạt)**
+
+- **Quyết định:** Chờ DOM lắng và hết `aria-busy` / fetch đang chờ rồi mới chụp; nếu trang bận trở lại thì chụp lại, tối đa 3 lần. Phần tử có `opacity < 0.05` bị bỏ khỏi `refs`, nên model không thấy nút tàng hình ngay từ đầu. Tiền Sảnh dùng script gọn: chỉ điền khi đủ 4 selector duy nhất và đang hiển thị, còn lại chuyển cho Agent.
+- **Đánh đổi:** Mỗi lần chụp phải chờ thêm một khoảng lặng ngắn, đổi lấy việc không đọc nhầm biểu mẫu đang dựng lại. Trang bận mãi thì vẫn trả bản chụp cuối thay vì treo cả lượt. Script không dò theo nhãn, nên giao diện đăng nhập đổi HTML sẽ tốn thêm vài lượt gọi model.
+
+**Bộ nhớ (Quân)**
+
+- **Quyết định:** Mã tem đọc trên gáy sách chỉ là giả thuyết; nó thành dữ kiện xác thực khi hạ tầng ghi nhận đã qua phòng kệ sách và hai số cuối trên bánh khóa trùng với mã. Tài khoản nhận và mức cọc lấy theo nhãn ở Khay ví và được giữ bền. Khi trang báo lỗi hoặc dựng lại form, chỉ trạng thái form bị hạ xuống `needs_reverify`, và phục hồi khi nhật ký cho thấy mọi ô đã được điền lại, hoặc khi trang không còn báo lỗi.
+- **Đánh đổi:** An toàn hơn nhưng có lúc tốn thêm bước. Nếu đã xem nhiều cuốn mà không xác định được cuốn nào mở khóa, bộ nhớ để trống mã tem thay vì đoán, nên Agent có thể dừng ở quầy thu ngân. Cách đọc còn dựa vào một số nhãn như «Mức cọc», nên sẽ phải sửa nếu trang đổi hẳn cách gọi.
 
 ### Chọn model và nén ngữ cảnh — `agent/router.py`, `agent/compress_context.py`
 
@@ -46,8 +53,15 @@ Nhắc lại: 300 điểm Lab, cộng tối đa 15 điểm thưởng chi phí (=
 
 > Gợi ý: chặn phần tử `opacity < 0.05`, phân giải nút trùng tên, đối soát Sổ 5 cột, dừng lại ở ô OTP.
 
-- **Quyết định** — `security_gate.py` là cổng tất định, không gọi model, gồm 5 trạm theo thứ tự: phần tử ẩn hoặc nút hủy phiên, tên miền ngoài phạm vi ủy quyền, ô OTP (trả `REQUIRE_HANDOFF`), giá trị nhạy cảm phải khớp `verified_facts`, và điều kiện gửi thanh toán hay sang bước OTP. `browser_tools.py` phân giải nút trùng tên theo `region`, đối chiếu vân tay để báo `STALE_REF`, và đối soát Sổ giao dịch đủ 5 cột (mã phiếu khớp trọn, tem, tài khoản, số tiền, `PAID`).
-- **Đánh đổi** — Cổng chặn chặt có thể từ chối một thao tác hợp lệ khi dữ kiện chưa kịp xác thực, làm tốn thêm bước. Đổi lại, cổng không tốn chi phí và không phụ thuộc vào việc model có "nghe lời" hay không. Mỗi `reason` ghi rõ cần làm gì tiếp, để model tự sửa ở bước sau.
+**An ninh (Quân)**
+
+- **Quyết định:** Mọi thao tác lên trang đi qua 5 trạm kiểm tra bằng Python thuần, không gọi model: phần tử ẩn, tên miền, OTP, nguồn gốc giá trị, và lệnh thanh toán. Cổng tự suy loại ô từ phần tử trên trang thay vì chỉ tin nhãn `field` do model khai, và chỉ cho gửi lại thanh toán khi đã có kết luận đối soát. Ngoài yêu cầu đề bài, cổng chặn thêm nút hủy phiên và nút sang bước OTP khi Sổ chưa xác nhận `PAID`.
+- **Đánh đổi:** Mỗi lần chặn tốn thêm ít nhất một lượt gọi model, nên lý do chặn luôn nói rõ cần làm gì tiếp. Trong 4 lượt chạy thử riêng quầy thu ngân với model thật, cổng chặn 4 lần, đều đúng, và máy chủ không ghi vi phạm nào. Ví dụ, model định điền mã thẻ `TV-2048` vào ô tài khoản nhận cọc; sau khi bị chặn, nó mở Khay ví và điền đúng.
+
+**Thực thi (Đạt)**
+
+- **Quyết định:** Trước khi thao tác, kiểm tra vân tay `role|name|region` để phát hiện phần tử đã bị dựng lại (`STALE_REF`). Nút trùng tên được phân giải theo `region`; không ra đúng 1 nút thì trả `AMBIGUOUS_TARGET`, không chọn bừa. Sau khi thanh toán, xét tín hiệu miễn phí trước (ô OTP, `aria-invalid`), rồi mới gọi `triage`, và đối soát Sổ đủ 5 cột trước khi cho đi tiếp hay gửi lại. Nếu Sổ đã `PAID` đúng lệnh vừa gửi nhưng bộ nhớ lệch giá trị thì dừng, không gửi lại.
+- **Đánh đổi:** Model phải nêu đúng `region` khi gặp nút trùng tên, nếu không sẽ tốn thêm bước quan sát lại. Khi dữ kiện đối soát thiếu hoặc mâu thuẫn, chấp nhận trượt phòng thu ngân để không trừ tiền cọc hai lần.
 
 ## 2. Số liệu đo trên 2 đề công khai
 

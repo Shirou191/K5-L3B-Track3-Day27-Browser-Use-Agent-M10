@@ -4,19 +4,13 @@ from __future__ import annotations
 import re
 from typing import Any, Callable, Mapping
 
+from harness.agent.common import KEY_AMOUNT, KEY_RECEIVER, KEY_STAMP, active_value
 from harness.runtime.agent_dom import ref_handle, ref_state
 from harness.runtime.memory_schema import normalize_dom_text, values_match
 from harness.runtime.types import Action, ExecuteResult, RefItem, Snapshot, StepContext, SubmitDecision
 
 ACTION_TIMEOUT_MS = 3000
 REF_ACTIONS = ("click_ref", "fill_ref", "select_ref", "check_ref")
-
-# Tên khóa trong `verified_facts` theo quy ước chung ở TEAM.md (memory.py ghi, file này đọc)
-FACT_STAMP = "selected_stamp"
-FACT_RECEIVER = "wallet_receiver"
-FACT_AMOUNT = "deposit_amount"
-# Runtime dùng cả hai nhãn cho dữ kiện còn hiệu lực (`needs_reverify`, `unverified`... đều bị loại)
-ACTIVE_STATUSES = ("verified_active", "verified")
 
 
 # ============================================================================ execute_action
@@ -125,15 +119,6 @@ def _decision(category: str, decision: str, reason: str) -> SubmitDecision:
     return {"category": category, "decision": decision, "reason": reason}  # type: ignore[typeddict-item]
 
 
-def _active_fact(memory: Mapping[str, Any], key: str) -> str:
-    """Giá trị dữ kiện ĐANG hiệu lực; chuỗi rỗng nếu thiếu hoặc không còn hiệu lực."""
-    facts = memory.get("verified_facts")
-    entry = facts.get(key) if isinstance(facts, Mapping) else None
-    if not isinstance(entry, Mapping) or entry.get("status") not in ACTIVE_STATUSES:
-        return ""
-    return str(entry.get("value") or "").strip()
-
-
 def _amount_digits(value: Any) -> str:
     """`200000`, `200000.0`, `"200.000 đ"` → `"200000"`."""
     if isinstance(value, float) and value.is_integer():
@@ -169,9 +154,9 @@ def _reconcile_ledger(
     if not paid:
         return _decision(category, "RETRY_SUBMIT_ONCE", f"Sổ không có dòng PAID nào của đúng phiếu {booking}")
 
-    stamp = _active_fact(memory, FACT_STAMP)
-    receiver = _active_fact(memory, FACT_RECEIVER)
-    amount = _amount_digits(_active_fact(memory, FACT_AMOUNT))
+    stamp = active_value(memory, KEY_STAMP)
+    receiver = active_value(memory, KEY_RECEIVER)
+    amount = _amount_digits(active_value(memory, KEY_AMOUNT))
     if not (stamp and receiver and amount):
         # Phiếu này đã có tiền trừ nhưng thiếu dữ kiện để xác nhận: gửi lại có thể trừ tiền 2 lần
         return _decision(category, "ABORT_ERROR", "Sổ đã có dòng PAID nhưng bộ nhớ thiếu dữ kiện xác thực để đối chiếu")
