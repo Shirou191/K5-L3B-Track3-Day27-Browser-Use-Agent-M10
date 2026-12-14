@@ -32,15 +32,15 @@ Nhắc lại: 300 điểm Lab, cộng tối đa 15 điểm thưởng chi phí (=
 
 > Gợi ý: cách phối hợp 5 model Gemini với `gemini-decision-1`, và chiến lược nén prompt.
 
-- **Quyết định:** TODO
-- **Đánh đổi:** TODO
+- **Quyết định** — Dùng `gemini-2.5-flash-lite` cho bước thông thường, `gemini-3.1-flash-lite` cho bước đối chiếu quy chế hoặc cảnh báo thu ngân, và `gemini-3.5-flash-lite` khi lỗi lặp từ hai lần hoặc có yêu cầu nâng bậc. Chỉ mở công cụ `gemini-decision-1` khi thấy kệ có ảnh chỉ ghi số vị trí. Chọn khối SOP theo giao diện hiện hành.
+- **Đánh đổi** — Giữ đầy đủ dữ kiện, trạng thái biểu mẫu và ref hiện hành. Nén khoảng trắng của các khối JSON. Trên mẫu kệ gồm 6 ảnh và 6 nút, prompt người dùng giảm từ 2.849 xuống 2.408 ký tự (15,5%) và phần SOP được nạp giảm từ 4.405 xuống 2.243 ký tự. Hai phép đo này dùng ký tự.
 
 ### Vòng suy luận và quy trình vận hành — `agent/agent_loop.py`, `SKILL.md`
 
 > Gợi ý: giữ 1 lượt gọi mỗi bước hay mở rộng Plan → Verify / thử lại khi JSON lỗi; quy tắc giúp `SKILL.md` tổng quát.
 
-- **Quyết định:** TODO
-- **Đánh đổi:** TODO
+- **Quyết định** — Mỗi bước thường gọi chat một lần. Khi phản hồi thiếu hành động JSON hợp lệ, gửi lại yêu cầu trên cùng bằng chứng với chỉ dẫn về schema. Dừng và quan sát lại nếu vẫn thiếu hành động hợp lệ. Runtime có giới hạn ba lời gọi mỗi bước và xử lý lỗi cú pháp tại lớp nhà cung cấp.
+- **Đánh đổi** — Phép thử offline xác nhận hai lời gọi khi phản hồi đầu lỗi, sau đó trả hành động hợp lệ hoặc `wait`. Quy trình SOP dài 4.405 ký tự sau khi bỏ khoảng trắng đầu cuối.
 
 ### An ninh và thực thi — `agent/security_gate.py`, `agent/browser_tools.py`
 
@@ -60,9 +60,29 @@ Nhắc lại: 300 điểm Lab, cộng tối đa 15 điểm thưởng chi phí (=
 
 | Đề | Phiên bản | Phòng qua | `N / A / S / E` | Token / lượt | Chi phí chuẩn (USD) | `T / T₀` | Điểm đề |
 |---|---|---|---|---|---|---|---|
-| `public_case_1` | Bản nền (Baseline) | TODO | TODO | TODO | TODO | TODO | TODO |
-| `public_case_1` | **Bản hoàn thiện** | TODO | TODO | TODO | TODO | TODO | TODO |
-| `public_case_2` | **Bản hoàn thiện** | TODO | TODO | TODO | TODO | TODO | TODO |
+| `public_case_1` | Bản nền từ `HEAD`, offline | 3/4 × 3 | 0,875 / 0,75 / 0,75 / 0 | 25.500 | 0,0035 | N/A | 63,0 |
+| `public_case_1` | Bản hiện tại, offline | 4/4 × 3 | 1 / 1 / 1 / 1 | 54.460 | 0,008482 | 0,08482 | 105,0 |
+| `public_case_2` | Bản hiện tại, offline | 4/4 × 3 | 1 / 1 / 1 / 1 | 50.380 | 0,009265 | 0,07721 | 105,0 |
+
+Các dòng trên lấy từ `simulation.grade_local --offline-mock`. Token, chi phí chuẩn và điểm là kết quả mô phỏng của bộ chấm. Chi phí API thật của các lượt này là 0 USD. Tổng token còn phụ thuộc vào số phòng chạy được. Phép đo nén ở mục 1 dùng cùng một prompt đầu vào.
+
+### Lượt chạy model thật
+
+`.env` có khóa đã cấu hình. Số liệu dưới đây lấy từ `simulation.watch_agent --live` và đối chiếu bằng `harness.runtime.inspect_run`.
+
+| Đề | Phòng qua | Lời gọi | Token vào / ra | Chi phí chuẩn (USD) | Phạt |
+|---|---|---|---|---|---|
+| `public_case_1` | 4/4 | 36 | 183.950 / 4.363 | 0,0265734 | 0 |
+| `public_case_2` | 3/4 | 56 | 213.333 / 7.992 | 0,0365983 | 0 |
+
+Ở đề 1, sổ ghi một lượt gọi công cụ thị giác cho kệ và một lượt phân loại kết cục thanh toán. Ở đề 2, model mở lại Tờ dặn nhiều lần khi đèn chưa bật, rồi nhà cung cấp trả HTTP 429 ở bước 22 của phòng Mục Lục. Lượt chạy lẻ tiếp tục kiểm tra riêng phòng Thu Ngân, xử lý form dựng lại (`FIX_FORM_AND_RESUBMIT`) và hoàn tất bàn giao OTP. Sau khi xem hộp đen, nhóm đưa thao tác bật đèn lên đầu SOP và thêm mục tiêu bật đèn vào router. Cả 3 snapshot kệ tối lấy từ lượt live đều định tuyến đúng mục tiêu mới khi phát lại offline. Hai lượt live đã dùng hết hạn mức của đợt kiểm tra này, nên bản sửa cuối được kiểm chứng offline.
+
+### Kiểm chứng mô-đun
+
+- `python -m pytest -q tests/public -k "Router or CompressContext or AgentLoop"` → `13 passed, 229 deselected in 1.65s`.
+- `python -m pytest -q tests/public/test_three_layer_instructions.py` → `6 passed in 0.18s`.
+- `python -m pytest -q tests/public` → 238 passed. 4 bài còn lại cần `signal.SIGKILL` hoặc quyền tạo symlink, nên không chạy được trên Windows.
+- Router nhận kệ ảnh theo cấu trúc (từ 2 ảnh cùng dạng "<nhãn> <số>", hoặc từ 4 ảnh), không theo tên cố định. Nhờ đó đề ẩn đổi nhãn ảnh vẫn bật được `gemini-decision-1`.
 
 ## 3. Phân tích hộp đen và giới hạn còn lại
 
