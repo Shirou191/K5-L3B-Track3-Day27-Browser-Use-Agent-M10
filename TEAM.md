@@ -8,7 +8,7 @@
 | Họ tên | Email @vinuni.edu.vn | Mã học viên |
 |---|---|---|
 | Thành viên 1 | | |
-| Thành viên 2 | | |
+| Hà Văn Khánh Đạt | | 2A202604074 |
 | Thành viên 3 | | |
 
 ---
