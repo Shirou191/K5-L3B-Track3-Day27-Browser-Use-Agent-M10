@@ -5,11 +5,13 @@
 - Dùng đúng **email `@vinuni.edu.vn`** và **mã học viên** trong danh sách lớp.
 - Mỗi học viên chỉ thuộc 1 đội.
 
-| Họ tên | Email @vinuni.edu.vn | Mã học viên |
-|---|---|---|
-| Phan Đào Minh Quân |26ai.quanpdm@vinuni.edu.vn |2A202603971 |
-| Hà Văn Khánh Đạt |26ai.dathvk@vinuni.edu.vn | |
-| Thành viên 3 | | |
+
+| Họ tên             | Email @vinuni.edu.vn                                            | Mã học viên |
+| ------------------ | --------------------------------------------------------------- | ----------- |
+| Phan Đào Minh Quân | [26ai.quanpdm@vinuni.edu.vn](mailto:26ai.quanpdm@vinuni.edu.vn) | 2A202603971 |
+| Hà Văn Khánh Đạt   | [26ai.dathvk@vinuni.edu.vn](mailto:26ai.dathvk@vinuni.edu.vn)   |             |
+| Phạm Quang Dũng    | [26ai.dungpq3@vinuni.edu.vn](mailto:26ai.dungpq3@vinuni.edu.vn) | 2A202603896 |
+
 
 ---
 
