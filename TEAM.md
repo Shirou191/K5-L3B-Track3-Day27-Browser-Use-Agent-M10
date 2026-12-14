@@ -54,7 +54,7 @@ Mỗi file chỉ có một người sửa để tránh xung đột Git.
 
 ## Quy ước chung
 
-- **Tên khóa trong `verified_facts`** (Quân ghi, Đạt đọc; chỉ dùng mục có `status == "verified_active"`):
+- **Tên khóa trong `verified_facts`** (Quân ghi, Đạt đọc bằng `active_value(memory, KEY_...)` trong `harness/agent/common.py`; không tự so `status`, vì hạ tầng có lúc ghi `"verified"` thay cho `"verified_active"`):
   - `selected_stamp`: mã tem đã xác thực.
   - `wallet_receiver`: tài khoản nhận cọc.
   - `deposit_amount`: mức cọc, chỉ gồm chữ số.
