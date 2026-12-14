@@ -14,8 +14,8 @@ Nhắc lại: 300 điểm Lab, cộng tối đa 15 điểm thưởng chi phí (=
 
 ---
 
-- **Tên đội:** TODO
-- **Thành viên:** TODO *(khớp với `TEAM.md` ở gốc repo)*
+- **Tên đội:** M10
+- **Thành viên:** Phan Đào Minh Quân, Hà Văn Khánh Đạt, Phạm Quang Dũng *(khớp với `TEAM.md` ở gốc repo)*
 
 ## 1. Các lựa chọn kiến trúc của đội
 
@@ -25,8 +25,12 @@ Nhắc lại: 300 điểm Lab, cộng tối đa 15 điểm thưởng chi phí (=
 
 > Gợi ý: cách chờ DOM ổn định, luật nâng một giả thuyết thành dữ kiện đã xác thực, cách hạ trạng thái form khi trang báo lỗi.
 
-- **Quyết định:** TODO
-- **Đánh đổi:** TODO
+- **Quyết định:**
+  - *Quan sát (Đạt):* chờ DOM lắng và hết `aria-busy` / fetch đang chờ rồi mới chụp; nếu trang bận trở lại thì chụp lại, tối đa 3 lần. Phần tử có `opacity < 0.05` bị bỏ khỏi `refs`, nên model không thấy nút tàng hình ngay từ đầu. Tiền Sảnh dùng script gọn: chỉ điền khi đủ 4 selector duy nhất và đang hiển thị, còn lại chuyển cho Agent.
+  - *Bộ nhớ (Quân):* TODO
+- **Đánh đổi:**
+  - *Quan sát (Đạt):* mỗi lần chụp phải chờ thêm một khoảng lặng ngắn, đổi lấy việc không đọc nhầm biểu mẫu đang dựng lại. Trang bận mãi thì vẫn trả bản chụp cuối thay vì treo cả lượt. Script không dò theo nhãn, nên giao diện đăng nhập đổi HTML sẽ tốn thêm vài lượt gọi model.
+  - *Bộ nhớ (Quân):* TODO
 
 ### Chọn model và nén ngữ cảnh — `agent/router.py`, `agent/compress_context.py`
 
@@ -46,8 +50,12 @@ Nhắc lại: 300 điểm Lab, cộng tối đa 15 điểm thưởng chi phí (=
 
 > Gợi ý: chặn phần tử `opacity < 0.05`, phân giải nút trùng tên, đối soát Sổ 5 cột, dừng lại ở ô OTP.
 
-- **Quyết định:** TODO
-- **Đánh đổi:** TODO
+- **Quyết định:**
+  - *Thực thi (Đạt):* trước khi thao tác, kiểm tra vân tay `role|name|region` để phát hiện phần tử đã bị dựng lại (`STALE_REF`). Nút trùng tên được phân giải theo `region`; không ra đúng 1 nút thì trả `AMBIGUOUS_TARGET`, không chọn bừa. Sau khi thanh toán, xét tín hiệu miễn phí trước (ô OTP, `aria-invalid`), rồi mới gọi `triage`, và đối soát Sổ đủ 5 cột trước khi cho đi tiếp hay gửi lại. Nếu Sổ đã `PAID` đúng lệnh vừa gửi nhưng bộ nhớ lệch giá trị thì dừng, không gửi lại.
+  - *An ninh (Quân):* TODO
+- **Đánh đổi:**
+  - *Thực thi (Đạt):* model phải nêu đúng `region` khi gặp nút trùng tên, nếu không sẽ tốn thêm bước quan sát lại. Khi dữ kiện đối soát thiếu hoặc mâu thuẫn, chấp nhận trượt phòng thu ngân để không trừ tiền cọc hai lần.
+  - *An ninh (Quân):* TODO
 
 ## 2. Số liệu đo trên 2 đề công khai
 
